@@ -1,52 +1,46 @@
 # SPDX-License-Identifier: MIT
-"""Entry generator for the make.fun "Fastest CSV Dedupe Sprint in Node"
-competition (u-jackxyz72-fastest-csv-dedupe-sprint-in-node-23c99a96).
+"""Emit the Node entry program for the CSV dedupe sprint.
 
-Writes entry.txt containing the judged Node program (main.mjs): a short,
-fast CSV deduplicator that reads /input/<id>.in and writes the deduplicated
-CSV to /output/<id>.out. The header is printed once unchanged, exact
-duplicate data rows are removed keeping the first occurrence in original
-order, rows are compared as whole lines, a single trailing empty line is
-ignored, and every output line ends with a newline.
-
-The program text is fixed below; this script is deterministic and uses no
-randomness, clock, or network.
+The generated program keeps the header, drops exact duplicate data
+rows after their first appearance, and preserves the original order.
+This writer is deterministic: it always writes the same bytes.
 """
 
-import os
+from pathlib import Path
 
-ENTRY = r'''// CSV dedupe: rows compared as whole lines, no field parsing needed.
-import{readdirSync,readFileSync,writeFileSync,mkdirSync}from'node:fs';
-const f=readdirSync('/input').find(x=>x.endsWith('.in'));
-if(f){
- const lines=readFileSync('/input/'+f,'utf8').split('\n');
- if(lines.at(-1)==='')lines.pop(); // ignore one trailing empty line
- const seen=new Set(),out=[];
- for(let i=0;i<lines.length;i++){
-  let row=lines[i];
-  if(row.endsWith('\r'))row=row.slice(0,-1); // normalize CRLF to LF
-  // Header goes out once and never enters the Set, so a data
-  // row equal to the header is kept once; later dupes drop.
-  if(i===0)out.push(row);
-  else if(!seen.has(row)){seen.add(row);out.push(row);}
+ENTRY = r"""// CSV dedupe sprint: keep first occurrence, preserve order, O(n) Set lookup.
+// Header is not seeded into the Set, so a matching data row is kept once.
+import{readFileSync,writeFileSync,readdirSync,mkdirSync}from'node:fs';
+import{join}from'node:path';
+const IN='/input',OUT='/output';
+mkdirSync(OUT,{recursive:true});
+const ids=process.argv[2]?[process.argv[2]]
+ :readdirSync(IN).filter(f=>f.endsWith('.in')).map(f=>f.slice(0,-3));
+for(const id of ids){
+ const raw=readFileSync(join(IN,id+'.in'),'utf8').replace(/\r\n/g,'\n');
+ if(!raw){writeFileSync(join(OUT,id+'.out'),'');continue}
+ const lines=raw.split('\n');
+ if(lines[lines.length-1]==='')lines.pop();
+ const seen=new Set(),out=[lines[0]];
+ for(let i=1;i<lines.length;i++){
+  const row=lines[i];
+  if(!seen.has(row)){seen.add(row);out.push(row)}
  }
- mkdirSync('/output',{recursive:true});
- // One read, O(1) Set checks, array+join, one write, no concat.
- writeFileSync('/output/'+f.slice(0,-3)+'.out',
-  out.length?out.join('\n')+'\n':'');
+ writeFileSync(join(OUT,id+'.out'),out.join('\n')+'\n');
 }
-'''
+"""
 
 
 def main() -> None:
+    """Write ENTRY to /output/entry.txt, falling back locally."""
     try:
-        os.makedirs("/output", exist_ok=True)
-        with open("/output/entry.txt", "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(ENTRY)
+        target = Path("/output/entry.txt")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(ENTRY, encoding="utf-8", newline="\n")
     except OSError:
-        os.makedirs("./output", exist_ok=True)
-        with open("./output/entry.txt", "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(ENTRY)
+        target = Path("./output/entry.txt")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(ENTRY, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
